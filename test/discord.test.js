@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 
 process.env.DB_PATH = ':memory:';
 process.env.DISCORD_BOT_TOKEN = 'test-token';
@@ -15,11 +16,22 @@ const { slashCommands } = await import('../src/discord/commands.js');
 const components = await import('../src/discord/components.js');
 const { startCharon } = await import('../src/app.js');
 const { rejectIntent } = await import('../src/execution/router.js');
+const require = createRequire(import.meta.url);
+const pm2Config = require('../ecosystem.config.cjs');
 
 initDb();
 
 test('loads the complete Discord application module graph', () => {
   assert.equal(typeof startCharon, 'function');
+});
+
+test('PM2 runs one non-watching Charon process', () => {
+  assert.equal(pm2Config.apps.length, 1);
+  assert.equal(pm2Config.apps[0].name, 'charon');
+  assert.equal(pm2Config.apps[0].instances, 1);
+  assert.equal(pm2Config.apps[0].exec_mode, 'fork');
+  assert.equal(pm2Config.apps[0].watch, false);
+  assert.equal(pm2Config.apps[0].autorestart, true);
 });
 
 test('registers every migrated Discord slash command', () => {
