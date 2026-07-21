@@ -1,24 +1,21 @@
-import { bot } from '../telegram/bot.js';
-import { now, formatWindow, parseWindowMs } from '../utils.js';
-import { escapeHtml } from '../format.js';
+import { formatWindow, parseWindowMs } from '../utils.js';
+import { escapeMarkdown } from '../format.js';
 import { db } from '../db/connection.js';
+import { sendInteraction } from '../discord/send.js';
 import { summarizeLearningWindow } from './summary.js';
 import { generateLessons, storeLearningRun } from './lessons.js';
 import { learningReportText } from './report.js';
 
-export async function runLearning(chatId, windowArg = '12h') {
+export async function runLearning(interaction, windowArg = '12h') {
   const windowMs = parseWindowMs(windowArg);
-  await bot.sendMessage(chatId, `Learning from the last ${formatWindow(windowMs)}...`);
+  await sendInteraction(interaction, `Learning from the last ${formatWindow(windowMs)}...`);
   const summary = summarizeLearningWindow(windowMs);
   const { lessons, raw } = await generateLessons(summary);
   const runId = storeLearningRun(windowMs, summary, lessons, raw);
-  return bot.sendMessage(chatId, learningReportText(runId, summary, lessons), {
-    parse_mode: 'HTML',
-    disable_web_page_preview: true,
-  });
+  return sendInteraction(interaction, learningReportText(runId, summary, lessons));
 }
 
-export async function sendLessons(chatId) {
+export async function sendLessons(interaction) {
   const rows = db.prepare(`
     SELECT id, created_at_ms, lesson
     FROM learning_lessons
@@ -27,7 +24,7 @@ export async function sendLessons(chatId) {
     LIMIT 10
   `).all();
   const text = rows.length
-    ? rows.map((row, index) => `${index + 1}. ${escapeHtml(row.lesson)}`).join('\n')
+    ? rows.map((row, index) => `${index + 1}. ${escapeMarkdown(row.lesson)}`).join('\n')
     : 'No active lessons yet. Run /learn 12h after some dry-run exits.';
-  return bot.sendMessage(chatId, `🧠 <b>Active Lessons</b>\n\n${text}`, { parse_mode: 'HTML' });
+  return sendInteraction(interaction, `🧠 **Active Lessons**\n\n${text}`);
 }

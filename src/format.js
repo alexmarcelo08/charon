@@ -1,5 +1,8 @@
-export function escapeHtml(value) {
-  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export function escapeMarkdown(value) {
+  return String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/([`*_{}\[\]()#+\-.!|>~])/g, '\\$1')
+    .replace(/@/g, '@\u200b');
 }
 
 export function short(address) {

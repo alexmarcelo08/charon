@@ -1,12 +1,25 @@
-import { escapeHtml, fmtPct, fmtSol, fmtUsd, short, gmgnLink, txLink, accountLink } from '../format.js';
+import {
+  accountLink,
+  escapeMarkdown,
+  fmtPct,
+  fmtSol,
+  fmtUsd,
+  gmgnLink,
+  short,
+  txLink,
+} from '../format.js';
+
+function link(label, url) {
+  return `[${escapeMarkdown(label)}](<${url}>)`;
+}
 
 export function formatRecipients(shareholders) {
   if (!shareholders?.length) return '';
-  return shareholders.slice(0, 5).map((holder, index) => {
+  return `${shareholders.slice(0, 5).map((holder, index) => {
     const pct = holder.bps != null ? ` (${fmtPct(holder.bps / 100)})` : '';
-    const label = shareholders.length > 1 ? `Recipient ${index + 1}` : 'Recipient';
-    return `${label}: <a href="${accountLink(holder.pubkey)}">${short(holder.pubkey)}</a>${pct}`;
-  }).join('\n') + '\n';
+    const labelText = shareholders.length > 1 ? `Recipient ${index + 1}` : 'Recipient';
+    return `${labelText}: ${link(short(holder.pubkey), accountLink(holder.pubkey))}${pct}`;
+  }).join('\n')}\n`;
 }
 
 export function signalLabel(signals = {}) {
@@ -22,12 +35,14 @@ export function candidateSummary(candidate, decision = null) {
     || candidate.chart?.windows?.find(row => row.label === 'recent_24h_5m' && row.available);
   const route = candidate.signals?.label || signalLabel(candidate.signals);
   const lines = [
-    `🛶 <b>Charon Candidate</b>`,
+    '🛶 **Charon Candidate**',
     '',
-    `Signal: <b>${escapeHtml(route)}</b>`,
-    candidate.token.name || candidate.token.symbol ? `Name: <b>${escapeHtml(candidate.token.name || candidate.token.symbol)}${candidate.token.symbol && candidate.token.name ? ` (${escapeHtml(candidate.token.symbol)})` : ''}</b>` : null,
-    `Token: <a href="${gmgnLink(candidate.token.mint)}">${short(candidate.token.mint)}</a>`,
-    `<code>${escapeHtml(candidate.token.mint)}</code>`,
+    `Signal: **${escapeMarkdown(route)}**`,
+    candidate.token.name || candidate.token.symbol
+      ? `Name: **${escapeMarkdown(candidate.token.name || candidate.token.symbol)}${candidate.token.symbol && candidate.token.name ? ` (${escapeMarkdown(candidate.token.symbol)})` : ''}**`
+      : null,
+    `Token: ${link(short(candidate.token.mint), gmgnLink(candidate.token.mint))}`,
+    `\`${escapeMarkdown(candidate.token.mint)}\``,
     [
       `Mcap: ${fmtUsd(candidate.metrics.marketCapUsd)}`,
       `Liq: ${fmtUsd(candidate.metrics.liquidityUsd)}`,
@@ -41,7 +56,7 @@ export function candidateSummary(candidate, decision = null) {
       `Saved wallets: ${candidate.savedWalletExposure.holderCount}/${candidate.savedWalletExposure.checked}`,
     ].join(' · '),
     candidate.trending ? [
-      `Trending: #${candidate.trending.rank || '?'}/${escapeHtml(candidate.trending.interval || '')}`,
+      `Trending: #${candidate.trending.rank || '?'}/${escapeMarkdown(candidate.trending.interval || '')}`,
       `Vol: ${fmtUsd(candidate.metrics.trendingVolumeUsd)}`,
       `Swaps: ${candidate.metrics.trendingSwaps || 0}`,
       `Hot: ${candidate.metrics.trendingHotLevel || 0}`,
@@ -58,10 +73,10 @@ export function candidateSummary(candidate, decision = null) {
       `${candidate.twitterNarrative.metrics.replies} replies`,
       `${candidate.twitterNarrative.metrics.quotes} quotes`,
     ].join(' · ') : null,
-    candidate.feeClaim ? `Fee claim: <b>${fmtSol(candidate.feeClaim.distributedSol)} SOL</b>` : null,
-    candidate.twitterNarrative?.text ? `Narrative: ${escapeHtml(candidate.twitterNarrative.text.slice(0, 220))}` : null,
-    decision ? `LLM: <b>${escapeHtml(decision.verdict)}</b> ${fmtPct(decision.confidence)} — ${escapeHtml(decision.reason || '')}` : null,
-    candidate.filters.passed ? null : `Filtered: ${escapeHtml(candidate.filters.failures.join('; '))}`,
+    candidate.feeClaim ? `Fee claim: **${fmtSol(candidate.feeClaim.distributedSol)} SOL**` : null,
+    candidate.twitterNarrative?.text ? `Narrative: ${escapeMarkdown(candidate.twitterNarrative.text.slice(0, 220))}` : null,
+    decision ? `LLM: **${escapeMarkdown(decision.verdict)}** ${fmtPct(decision.confidence)} — ${escapeMarkdown(decision.reason || '')}` : null,
+    candidate.filters.passed ? null : `Filtered: ${escapeMarkdown(candidate.filters.failures.join('; '))}`,
   ];
   return lines.filter(Boolean).join('\n');
 }
@@ -72,9 +87,9 @@ export function compactCandidateLine(row, index = null) {
   const name = candidate.token?.symbol || candidate.token?.name || short(candidate.token?.mint || '');
   const signal = candidate.signals?.label || signalLabel(candidate.signals);
   return [
-    `${prefix}<b>${escapeHtml(name)}</b>`,
-    `<a href="${gmgnLink(candidate.token.mint)}">${short(candidate.token.mint)}</a>`,
-    escapeHtml(signal),
+    `${prefix}**${escapeMarkdown(name)}**`,
+    link(short(candidate.token.mint), gmgnLink(candidate.token.mint)),
+    escapeMarkdown(signal),
     `mcap ${fmtUsd(candidate.metrics?.marketCapUsd)}`,
     `liq ${fmtUsd(candidate.metrics?.liquidityUsd)}`,
     candidate.feeClaim ? `fee ${fmtSol(candidate.feeClaim.distributedSol)} SOL` : null,
@@ -84,16 +99,15 @@ export function compactCandidateLine(row, index = null) {
 export function batchRevealSummary(batchId, rows, decision, triggerCandidateId = null) {
   const selected = rows.find(row => row.id === Number(decision.selected_candidate_id));
   const trigger = rows.find(row => row.id === Number(triggerCandidateId));
-  const lines = [
-    '🧭 <b>Charon Screening</b>',
+  return [
+    '🧭 **Charon Screening**',
     '',
-    `Batch: <b>#${batchId}</b> · Screened: <b>${rows.length}</b>`,
+    `Batch: **#${batchId}** · Screened: **${rows.length}**`,
     trigger ? `Trigger: ${compactCandidateLine(trigger)}` : null,
-    selected ? `Pick: ${compactCandidateLine(selected)}` : 'Pick: <b>none</b>',
-    `Decision: <b>${escapeHtml(decision.verdict || 'WATCH')}</b> ${fmtPct(decision.confidence || 0)}`,
-    decision.reason ? `Reason: ${escapeHtml(String(decision.reason).slice(0, 420))}` : null,
-  ];
-  return lines.filter(Boolean).join('\n');
+    selected ? `Pick: ${compactCandidateLine(selected)}` : 'Pick: **none**',
+    `Decision: **${escapeMarkdown(decision.verdict || 'WATCH')}** ${fmtPct(decision.confidence || 0)}`,
+    decision.reason ? `Reason: ${escapeMarkdown(String(decision.reason).slice(0, 420))}` : null,
+  ].filter(Boolean).join('\n');
 }
 
 export function formatPosition(position) {
@@ -103,15 +117,15 @@ export function formatPosition(position) {
       ? (Number(position.high_water_mcap) / Number(position.entry_mcap) - 1) * 100
       : 0;
   return [
-    `📍 <b>${escapeHtml(position.symbol || short(position.mint))}</b> #${position.id}`,
-    `Token: <a href="${gmgnLink(position.mint)}">${short(position.mint)}</a>`,
-    `Status: <b>${escapeHtml(position.status)}</b> · Mode: <b>${escapeHtml(position.execution_mode || 'dry_run')}</b> · Strategy: <b>${escapeHtml(position.strategy_id || 'sniper')}</b>`,
-    position.entry_signature ? `Entry TX: <a href="${txLink(position.entry_signature)}">${short(position.entry_signature)}</a>` : null,
+    `📍 **${escapeMarkdown(position.symbol || short(position.mint))}** #${position.id}`,
+    `Token: ${link(short(position.mint), gmgnLink(position.mint))}`,
+    `Status: **${escapeMarkdown(position.status)}** · Mode: **${escapeMarkdown(position.execution_mode || 'dry_run')}** · Strategy: **${escapeMarkdown(position.strategy_id || 'sniper')}**`,
+    position.entry_signature ? `Entry TX: ${link(short(position.entry_signature), txLink(position.entry_signature))}` : null,
     `Entry mcap: ${fmtUsd(position.entry_mcap)} · High: ${fmtUsd(position.high_water_mcap)}`,
     `Size: ${fmtSol(position.size_sol)} SOL · PnL: ${fmtPct(pnl)}`,
-    `TP: ${fmtPct(position.tp_percent)} · SL: ${fmtPct(position.sl_percent)} · Trail: ${position.trailing_enabled ? `${fmtPct(position.trailing_percent)}` : 'off'}`,
-    position.exit_reason ? `Exit: ${escapeHtml(position.exit_reason)} at ${fmtUsd(position.exit_mcap)} (${fmtPct(position.pnl_percent)})` : null,
-    position.exit_signature ? `Exit TX: <a href="${txLink(position.exit_signature)}">${short(position.exit_signature)}</a>` : null,
+    `TP: ${fmtPct(position.tp_percent)} · SL: ${fmtPct(position.sl_percent)} · Trail: ${position.trailing_enabled ? fmtPct(position.trailing_percent) : 'off'}`,
+    position.exit_reason ? `Exit: ${escapeMarkdown(position.exit_reason)} at ${fmtUsd(position.exit_mcap)} (${fmtPct(position.pnl_percent)})` : null,
+    position.exit_signature ? `Exit TX: ${link(short(position.exit_signature), txLink(position.exit_signature))}` : null,
   ].filter(Boolean).join('\n');
 }
 
