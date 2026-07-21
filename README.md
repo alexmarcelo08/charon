@@ -1,6 +1,6 @@
 # Charon
 
-Charon is a Telegram trench agent for screening noisy Pump-token flow with overlap signals, strategy gates, LLM selection, and dry-run/confirm/live execution.
+Charon is a Discord trench agent for screening noisy Pump-token flow with overlap signals, strategy gates, LLM selection, and dry-run/confirm/live execution.
 
 # ALERT
 This Codebase is on testing-period, developer doesn't guarantee of any result.
@@ -29,7 +29,7 @@ SIGNAL_SERVER_KEY=your_key_here
 ## Install
 
 ```bash
-git clone git@github.com:yunus-0x/charon.git
+git clone git@github.com:alexmarcelo08/charon.git
 cd charon
 npm install
 cp .env.example .env
@@ -51,11 +51,29 @@ pm2 save
 ## Required Config
 
 ```env
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
+DISCORD_BOT_TOKEN=
+DISCORD_CHANNEL_ID=
 ```
 
-`TELEGRAM_CHAT_ID` is the chat or group ID where Charon sends alerts and accepts commands. Only messages from this chat are processed.
+Create a Discord application and bot in the [Discord Developer Portal](https://discord.com/developers/applications), then install it with the `bot` and `applications.commands` scopes. The bot needs View Channel and Send Messages permissions in the target channel.
+
+`DISCORD_CHANNEL_ID` is the channel where Charon sends alerts and accepts controls. Commands used elsewhere are rejected. Optional controls:
+
+```env
+# Guild commands update immediately. Omit this to register global commands.
+DISCORD_GUILD_ID=
+
+# Optional comma-separated Discord user IDs allowed to control Charon.
+DISCORD_ALLOWED_USER_IDS=
+```
+
+Charon uses interactions only, so the privileged Message Content intent is not required. See Discord's [application command documentation](https://docs.discord.com/developers/interactions/application-commands).
+
+### Migrating an existing installation
+
+1. Replace `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and `TELEGRAM_TOPIC_ID` with the Discord variables above.
+2. Run `npm install` to replace the Telegram client with `discord.js`.
+3. Restart Charon. Existing SQLite data is preserved; `discord_message_id` is added to the `alerts` table automatically.
 
 Signal server (required — see [Access](#access) above):
 
@@ -103,10 +121,10 @@ LLM_CANDIDATE_MAX_AGE_MS=600000
 
 Set `ENABLE_LLM=false` to disable LLM globally. Individual strategies also have a `use_llm` flag — strategies with `use_llm: false` (e.g. `degen`) auto-approve any candidate that passes filters without calling the LLM.
 
-Each strategy has its own `llm_min_confidence` threshold. Configure it from `/menu → Strategy`, or:
+Each strategy has its own `llm_min_confidence` threshold. Configure it from `/menu` → Strategy, or:
 
 ```bash
-/stratset sniper llm_min_confidence 70
+/stratset strategy:sniper key:llm_min_confidence value:70
 ```
 
 ## Execution Modes
@@ -116,7 +134,7 @@ TRADING_MODE=dry_run
 ```
 
 - `dry_run`: stores simulated buys/sells in SQLite. No wallet needed.
-- `confirm`: sends a Telegram trade intent with approve/reject buttons. Executes live only after you confirm.
+- `confirm`: sends a Discord trade intent with approve/reject buttons. Executes live only after you confirm.
 - `live`: signs and executes Jupiter Ultra swaps immediately after strategy and LLM approval.
 
 Live and confirm modes require:
@@ -134,15 +152,15 @@ Swaps use Jupiter Ultra mode — slippage and routing are handled automatically 
 
 ## Strategies
 
-Use `/menu → Strategy` or commands:
+Use `/menu` → Strategy or commands:
 
 ```bash
 /strategy
-/strategy sniper
-/strategy dip_buy
-/strategy smart_money
-/strategy degen
-/stratset sniper tp_percent 75
+/strategy id:sniper
+/strategy id:dip_buy
+/strategy id:smart_money
+/strategy id:degen
+/stratset strategy:sniper key:tp_percent value:75
 ```
 
 Default strategies:
@@ -154,20 +172,21 @@ Default strategies:
 
 Strategy settings are stored in SQLite and hot-read. Menu changes apply without restart.
 
-## Telegram Commands
+## Discord Commands
 
 ```bash
 /menu
 /strategy
-/stratset <strategy_id> <key> <value>
+/stratset strategy:<strategy_id> key:<key> value:<value>
 /positions
-/candidate <mint>
+/candidate mint:<mint>
 /filters
 /pnl
-/learn <window>
+/learn window:<window>
 /lessons
-/walletadd <label> <address>
-/walletremove <label>
+/setfilter name:<name> value:<value>
+/walletadd label:<label> address:<address>
+/walletremove label:<label>
 /wallets
 ```
 
@@ -191,6 +210,7 @@ Open positions resume monitoring after restart.
 
 ```bash
 npm run check
+npm test
 ```
 
 ## Config Reloading
@@ -207,4 +227,4 @@ SQLite/menu settings are hot-read by the bot. API keys, wallet key, RPC URLs, Ju
 ## Notes
 
 - Live execution uses `@solana/web3.js` v1 (legacy SDK). It works, but a future version may migrate to `@solana/kit`.
-- The position monitor sends a Telegram alert after 3 consecutive failures on any polling loop.
+- The position monitor sends a Discord alert after 3 consecutive failures on any polling loop.

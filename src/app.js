@@ -2,10 +2,10 @@ import { setDefaultResultOrder } from 'node:dns';
 import { APP_NAME, SIGNAL_SERVER_URL, SIGNAL_POLL_MS, GRADUATED_POLL_MS, TRENDING_POLL_MS, POSITION_CHECK_MS, validateConfig } from './config.js';
 import { initDb } from './db/connection.js';
 import { initLiveExecution } from './liveExecutor.js';
-import { setupTelegram } from './telegram/commands.js';
+import { setupDiscord } from './discord/commands.js';
 import { monitorPositions } from './execution/positions.js';
 import { processCandidateFromSignals, maybeProcessDegenCandidate } from './pipeline/orchestrator.js';
-import { sendTelegram } from './telegram/send.js';
+import { sendDiscord } from './discord/send.js';
 import { makeFailureTracker } from './utils.js';
 
 setDefaultResultOrder('ipv4first');
@@ -14,7 +14,7 @@ validateConfig();
 export async function startCharon() {
   initDb();
   initLiveExecution();
-  setupTelegram();
+  await setupDiscord();
 
   if (SIGNAL_SERVER_URL) {
     // ── Server mode: fetch signals from signal server ──────────────────────
@@ -23,7 +23,7 @@ export async function startCharon() {
     setCandidateHandler(processCandidateFromSignals);
     setDegenHandler(maybeProcessDegenCandidate);
 
-    const alert = (msg) => sendTelegram(msg);
+    const alert = (msg) => sendDiscord(msg);
     const trackServer = makeFailureTracker('server signals', alert);
     const trackDip = makeFailureTracker('dip monitor', alert);
 
@@ -58,6 +58,6 @@ export async function startCharon() {
   }
 
   // Position monitoring runs in both modes
-  const trackPositions = makeFailureTracker('position monitor', (msg) => sendTelegram(msg));
+  const trackPositions = makeFailureTracker('position monitor', (msg) => sendDiscord(msg));
   setInterval(() => trackPositions(() => monitorPositions()), POSITION_CHECK_MS);
 }

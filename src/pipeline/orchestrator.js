@@ -6,8 +6,8 @@ import { buildCandidate, filterCandidate, signalLabel } from './candidateBuilder
 import { decideCandidateBatch } from './llm.js';
 import { activeStrategy } from '../db/settings.js';
 import { createDryRunPosition, createLivePosition, canOpenMorePositions, openPositionCount, tradingMode } from '../db/positions.js';
-import { sendBatchReveal, sendTelegram, sendPositionOpen, sendTradeIntent } from '../telegram/send.js';
-import { candidateSummary } from '../telegram/format.js';
+import { sendBatchReveal, sendDiscord, sendPositionOpen, sendTradeIntent } from '../discord/send.js';
+import { candidateSummary } from '../discord/format.js';
 import { createTradeIntent } from '../db/intents.js';
 import { refreshCandidateForExecution } from '../execution/positions.js';
 import { executeLiveBuy } from '../execution/router.js';
@@ -15,7 +15,7 @@ import { graduated } from '../signals/graduated.js';
 import { setDegenHandler } from '../signals/trending.js';
 import { setCandidateHandler } from '../signals/feeClaim.js';
 import { short } from '../format.js';
-import { escapeHtml } from '../format.js';
+import { escapeMarkdown } from '../format.js';
 
 export const seenSignalCandidates = new Map();
 
@@ -140,12 +140,12 @@ export async function handleApprovedBuy(selectedRow, decision, batchId, rows = [
         refreshedAtMs: freshSelectedRow.candidate.executionRefresh?.refreshedAtMs,
       },
     });
-    await sendTelegram([
-      '🛑 <b>Execution rejected on fresh check</b>',
+    await sendDiscord([
+      '🛑 **Execution rejected on fresh check**',
       '',
       candidateSummary(freshSelectedRow.candidate, decision),
       '',
-      `Failures: ${escapeHtml((freshSelectedRow.candidate.filters?.failures || []).join('; ') || 'fresh execution guard failed')}`,
+      `Failures: ${escapeMarkdown((freshSelectedRow.candidate.filters?.failures || []).join('; ') || 'fresh execution guard failed')}`,
     ].join('\n'));
     return;
   }
@@ -163,7 +163,7 @@ export async function handleApprovedBuy(selectedRow, decision, batchId, rows = [
       guardrails: { maxOpenPositions: numSetting('max_open_positions', 3), openPositions: openPositionCount() },
       execution: { positionId },
     });
-    await sendPositionOpen(positionId);
+    await sendPositionOpen(positionId).catch(error => console.log(`[discord] position alert ${error.message}`));
     return;
   }
 
@@ -199,13 +199,13 @@ export async function handleApprovedBuy(selectedRow, decision, batchId, rows = [
       guardrails: { maxOpenPositions: numSetting('max_open_positions', 3), openPositions: openPositionCount() },
       execution: { intentId, error: err.message },
     });
-    await sendTelegram([
-      '🛑 <b>Live trade failed</b>',
+    await sendDiscord([
+      '🛑 **Live trade failed**',
       '',
       candidateSummary(freshSelectedRow.candidate, decision),
       '',
       `Intent #${intentId} stored.`,
-      `Error: ${escapeHtml(err.message)}`,
+      `Error: ${escapeMarkdown(err.message)}`,
     ].join('\n'));
   }
 }

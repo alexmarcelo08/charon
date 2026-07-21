@@ -33,7 +33,7 @@ export function initDb() {
       mint TEXT NOT NULL,
       kind TEXT NOT NULL,
       sent_at_ms INTEGER NOT NULL,
-      telegram_message_id INTEGER,
+      discord_message_id TEXT,
       payload_json TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS llm_decisions (
@@ -208,6 +208,7 @@ export function initDb() {
   ensureColumn('dry_run_positions', 'strategy_id', "TEXT DEFAULT 'sniper'");
   ensureColumn('dry_run_positions', 'partial_tp_done', 'INTEGER DEFAULT 0');
   ensureColumn('decision_logs', 'strategy_id', 'TEXT');
+  ensureColumn('alerts', 'discord_message_id', 'TEXT');
 
   const defaults = {
     agent_enabled: 'true',

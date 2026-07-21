@@ -1,19 +1,16 @@
-import { now, json } from '../utils.js';
-import { numSetting, boolSetting } from '../db/settings.js';
+import { now } from '../utils.js';
+import { numSetting } from '../db/settings.js';
 import { db } from '../db/connection.js';
 import { WSOL_MINT, LIVE_MIN_SOL_RESERVE_LAMPORTS } from '../config.js';
-import { escapeHtml, fmtSol } from '../format.js';
+import { escapeMarkdown, fmtSol } from '../format.js';
 import { executeJupiterSwap, liveWalletBalanceLamports, fetchLiveTokenBalance } from '../liveExecutor.js';
 import { activeStrategy } from '../db/settings.js';
 import { createLivePosition, canOpenMorePositions, openPositionCount } from '../db/positions.js';
 import { intentById } from '../db/intents.js';
 import { logDecisionEvent } from '../db/decisions.js';
 import { refreshCandidateForExecution } from './positions.js';
-import { bot } from '../telegram/bot.js';
-import { candidateSummary } from '../telegram/format.js';
-import { sendPositionOpen, sendTelegram } from '../telegram/send.js';
-import { updateCandidateStatus } from '../db/candidates.js';
-import { createTradeIntent } from '../db/intents.js';
+import { candidateSummary } from '../discord/format.js';
+import { sendInteraction, sendPositionOpen } from '../discord/send.js';
 
 export async function executeLiveBuy(selectedRow, decision, batchId, rows = [], triggerCandidateId = null) {
   const strat = activeStrategy();
@@ -42,7 +39,8 @@ export async function executeLiveBuy(selectedRow, decision, batchId, rows = [], 
     guardrails: { balanceLamports: balance, amountLamports, minReserveLamports: LIVE_MIN_SOL_RESERVE_LAMPORTS },
     execution: { positionId, swap },
   });
-  await sendPositionOpen(positionId);
+  await sendPositionOpen(positionId).catch(error => console.log(`[discord] position alert ${error.message}`));
+  return positionId;
 }
 
 export async function executeLiveSell(position, reason) {
@@ -55,12 +53,17 @@ export async function executeLiveSell(position, reason) {
   });
 }
 
-export async function executeConfirmedIntent(chatId, intentId) {
+export async function executeConfirmedIntent(interaction, intentId) {
   const intent = intentById(intentId);
-  if (!intent || intent.status !== 'pending_confirmation') return bot.sendMessage(chatId, 'Pending intent not found.');
+  if (!intent || intent.status !== 'pending_confirmation') return sendInteraction(interaction, 'Pending intent not found.');
   if (!canOpenMorePositions()) {
-    return bot.sendMessage(chatId, `Max open positions reached (${openPositionCount()}/${numSetting('max_open_positions', 3)}).`);
+    return sendInteraction(interaction, `Max open positions reached (${openPositionCount()}/${numSetting('max_open_positions', 3)}).`);
   }
+  const claimed = db.prepare(`
+    UPDATE trade_intents SET status = 'executing', updated_at_ms = ?
+    WHERE id = ? AND status = 'pending_confirmation'
+  `).run(now(), intentId);
+  if (!claimed.changes) return sendInteraction(interaction, 'Trade intent was already handled.');
   const { decision } = intent.payload;
   try {
     const freshRow = await refreshCandidateForExecution({
@@ -69,20 +72,20 @@ export async function executeConfirmedIntent(chatId, intentId) {
     });
     if (!freshRow.candidate.filters?.passed) {
       db.prepare('UPDATE trade_intents SET status = ?, updated_at_ms = ? WHERE id = ?').run('rejected_stale', now(), intentId);
-      return bot.sendMessage(chatId, [
-        '🛑 <b>Trade intent rejected on fresh check</b>',
+      return sendInteraction(interaction, [
+        '🛑 **Trade intent rejected on fresh check**',
         '',
         candidateSummary(freshRow.candidate, decision),
         '',
-        `Failures: ${escapeHtml((freshRow.candidate.filters?.failures || []).join('; ') || 'fresh execution guard failed')}`,
-      ].join('\n'), { parse_mode: 'HTML', disable_web_page_preview: true });
+        `Failures: ${escapeMarkdown((freshRow.candidate.filters?.failures || []).join('; ') || 'fresh execution guard failed')}`,
+      ].join('\n'));
     }
     const strat = activeStrategy();
     const amountLamports = Math.floor((strat.position_size_sol ?? numSetting('dry_run_buy_sol', 0.1)) * 1_000_000_000);
     const balance = await liveWalletBalanceLamports();
     if (balance < amountLamports + LIVE_MIN_SOL_RESERVE_LAMPORTS) {
       db.prepare('UPDATE trade_intents SET status = ?, updated_at_ms = ? WHERE id = ?').run('rejected_insufficient_balance', now(), intentId);
-      return bot.sendMessage(chatId, `Insufficient SOL balance. Need ${fmtSol((amountLamports + LIVE_MIN_SOL_RESERVE_LAMPORTS) / 1_000_000_000)} SOL.`, { parse_mode: 'HTML' });
+      return sendInteraction(interaction, `Insufficient SOL balance. Need ${fmtSol((amountLamports + LIVE_MIN_SOL_RESERVE_LAMPORTS) / 1_000_000_000)} SOL.`);
     }
     const swap = await executeJupiterSwap({
       inputMint: WSOL_MINT,
@@ -105,16 +108,21 @@ export async function executeConfirmedIntent(chatId, intentId) {
       guardrails: { balanceLamports: balance, amountLamports, intentId },
       execution: { positionId, swap },
     });
-    return sendPositionOpen(positionId);
+    await sendPositionOpen(positionId).catch(error => console.log(`[discord] position alert ${error.message}`));
+    return sendInteraction(interaction, `✅ Trade intent #${intentId} executed as position #${positionId}.`);
   } catch (err) {
     db.prepare('UPDATE trade_intents SET status = ?, updated_at_ms = ? WHERE id = ?').run('execution_failed', now(), intentId);
-    return bot.sendMessage(chatId, `Live execution failed: ${escapeHtml(err.message)}`, { parse_mode: 'HTML' });
+    return sendInteraction(interaction, `Live execution failed: ${escapeMarkdown(err.message)}`);
   }
 }
 
-export async function rejectIntent(chatId, intentId) {
+export async function rejectIntent(interaction, intentId) {
   const intent = intentById(intentId);
-  if (!intent) return bot.sendMessage(chatId, 'Intent not found.');
-  db.prepare('UPDATE trade_intents SET status = ?, updated_at_ms = ? WHERE id = ?').run('rejected', now(), intentId);
-  return bot.sendMessage(chatId, `Rejected trade intent #${intentId}.`);
+  if (!intent || intent.status !== 'pending_confirmation') return sendInteraction(interaction, 'Pending intent not found.');
+  const rejected = db.prepare(`
+    UPDATE trade_intents SET status = 'rejected', updated_at_ms = ?
+    WHERE id = ? AND status = 'pending_confirmation'
+  `).run(now(), intentId);
+  if (!rejected.changes) return sendInteraction(interaction, 'Trade intent was already handled.');
+  return sendInteraction(interaction, `Rejected trade intent #${intentId}.`);
 }

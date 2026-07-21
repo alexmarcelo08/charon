@@ -153,7 +153,7 @@ export function makeFailureTracker(name, alertFn, threshold = 3) {
       count++;
       console.log(`[${name}] ${err.message}`);
       if (count >= threshold) {
-        alertFn(`⚠️ <b>${name}</b> failed ${count}x in a row: ${err.message}`).catch(() => {});
+        alertFn(`⚠️ **${name}** failed ${count}x in a row: ${err.message}`).catch(() => {});
         count = 0;
       }
     }

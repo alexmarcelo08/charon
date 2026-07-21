@@ -10,9 +10,13 @@ export const DISC_DIST_FEES = Buffer.from('a537817004b3ca28', 'hex');
 export const WSOL_MINT = 'So11111111111111111111111111111111111111112';
 export const SOL_MINT = 'So11111111111111111111111111111111111111111';
 
-export const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-export const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
-export const TELEGRAM_TOPIC_ID = process.env.TELEGRAM_TOPIC_ID;
+export const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || '';
+export const DISCORD_CHANNEL_ID = process.env.DISCORD_CHANNEL_ID || '';
+export const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '';
+export const DISCORD_ALLOWED_USER_IDS = (process.env.DISCORD_ALLOWED_USER_IDS || '')
+  .split(',')
+  .map(value => value.trim())
+  .filter(Boolean);
 export const HELIUS_API_KEY = process.env.HELIUS_API_KEY;
 export const GMGN_API_KEY = process.env.GMGN_API_KEY;
 export const GMGN_ENABLED = process.env.GMGN_ENABLED !== 'false';
@@ -45,8 +49,13 @@ export const JSON_HEADERS = {
 };
 
 export function validateConfig() {
-  if (!TELEGRAM_BOT_TOKEN) throw new Error('TELEGRAM_BOT_TOKEN is required.');
-  if (!TELEGRAM_CHAT_ID) throw new Error('TELEGRAM_CHAT_ID is required.');
+  if (!DISCORD_BOT_TOKEN) throw new Error('DISCORD_BOT_TOKEN is required.');
+  if (!DISCORD_CHANNEL_ID) throw new Error('DISCORD_CHANNEL_ID is required.');
+  if (!/^\d{17,20}$/.test(DISCORD_CHANNEL_ID)) throw new Error('DISCORD_CHANNEL_ID must be a Discord snowflake ID.');
+  if (DISCORD_GUILD_ID && !/^\d{17,20}$/.test(DISCORD_GUILD_ID)) throw new Error('DISCORD_GUILD_ID must be a Discord snowflake ID.');
+  if (DISCORD_ALLOWED_USER_IDS.some(id => !/^\d{17,20}$/.test(id))) {
+    throw new Error('DISCORD_ALLOWED_USER_IDS must contain comma-separated Discord snowflake IDs.');
+  }
   if (!HELIUS_API_KEY && (!process.env.SOLANA_RPC_URL || !process.env.SOLANA_WS_URL)) {
     throw new Error('HELIUS_API_KEY is required unless SOLANA_RPC_URL and SOLANA_WS_URL are set.');
   }
