@@ -13,7 +13,12 @@ function javascriptFiles(directory) {
   });
 }
 
-const files = [join(root, 'index.js'), ...javascriptFiles(join(root, 'src')), ...javascriptFiles(join(root, 'test'))];
+const files = [
+  join(root, 'index.js'),
+  join(root, 'ecosystem.config.cjs'),
+  ...javascriptFiles(join(root, 'src')),
+  ...javascriptFiles(join(root, 'test')),
+];
 for (const file of files) {
   const result = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
   if (result.status !== 0) {

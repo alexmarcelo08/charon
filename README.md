@@ -41,12 +41,32 @@ Edit `.env` with your credentials, then run:
 npm start
 ```
 
-For PM2:
+For a VPS or always-on server, PM2 keeps Charon running and restarts it after crashes:
 
 ```bash
-pm2 start index.js --name charon
-pm2 save
+npm run pm2:start
+npm run pm2:status
+npm run pm2:logs
 ```
+
+Common controls:
+
+```bash
+npm run pm2:restart
+npm run pm2:stop
+```
+
+The ecosystem file intentionally runs exactly one Charon process. Multiple instances would duplicate signal polling and could duplicate trades.
+
+On a Linux VPS, enable reboot persistence once after the first start:
+
+```bash
+npx pm2 startup
+# Run the command printed by PM2, then:
+npx pm2 save
+```
+
+PM2 loads Charon from the repository root, so the existing `.env` file is used automatically.
 
 ## Required Config
 

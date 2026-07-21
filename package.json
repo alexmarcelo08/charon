@@ -6,7 +6,12 @@
   "scripts": {
     "start": "node index.js",
     "check": "node scripts/check.js",
-    "test": "node --test"
+    "test": "node --test",
+    "pm2:start": "pm2 start ecosystem.config.cjs --env production",
+    "pm2:restart": "pm2 restart ecosystem.config.cjs --env production --update-env",
+    "pm2:stop": "pm2 stop charon",
+    "pm2:status": "pm2 describe charon",
+    "pm2:logs": "pm2 logs charon --lines 100"
   },
   "dependencies": {
     "@solana/web3.js": "^1.98.4",
@@ -15,6 +20,7 @@
     "bs58": "^6.0.0",
     "discord.js": "^14.27.0",
     "dotenv": "^16.4.7",
+    "pm2": "^7.0.3",
     "ws": "^8.21.1"
   }
 }
